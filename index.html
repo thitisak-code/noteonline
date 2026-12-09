@@ -38,6 +38,8 @@
     <h4 class="mb-2">สมุดโน้ตซิงก์ข้าม Windows & Android</h4>
     <p class="text-muted mb-4">เข้าสู่ระบบด้วยบัญชี Google เพื่อเริ่มต้นใช้งาน</p>
     <button id="loginBtnCenter" class="btn btn-primary btn-lg px-4">เข้าสู่ระบบด้วย Google</button>
+    <button id="loginRedirectBtn" class="btn btn-link btn-sm mt-2 text-decoration-none">หรือเข้าสู่ระบบแบบ Redirect (กรณี Popup ค้าง/ถูกบล็อก)</button>
+    <div id="authStatus" class="text-muted small mt-2"></div>
     <div id="authError" class="alert alert-danger mt-3 d-none text-start" style="max-width: 520px; word-break: break-word;"></div>
   </div>
 
@@ -78,6 +80,6 @@
       });
     })();
   </script>
-  <script type="module" src="app.js?v=3" onerror="window.__showAuthError && window.__showAuthError('โหลด app.js ไม่สำเร็จ (ตรวจสอบว่าเปิดผ่านเว็บเซิร์ฟเวอร์ http:// หรือ https://)')"></script>
+  <script type="module" src="app.js?v=4" onerror="window.__showAuthError && window.__showAuthError('โหลด app.js ไม่สำเร็จ (ตรวจสอบว่าเปิดผ่านเว็บเซิร์ฟเวอร์ http:// หรือ https://)')"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAnalytics, isSupported as isAnalyticsSupported } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, query, where, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { firebaseConfig } from "./config.js?v=3";
+import { firebaseConfig } from "./config.js?v=4";
 
 const app = initializeApp(firebaseConfig);
 isAnalyticsSupported().then((supported) => {
@@ -11,6 +11,7 @@ isAnalyticsSupported().then((supported) => {
 const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
 
 let currentUser = null;
 let currentNoteId = null;
@@ -33,6 +34,8 @@ const sidebarCol = document.getElementById("sidebarCol");
 const editorCol = document.getElementById("editorCol");
 const backBtn = document.getElementById("backBtn");
 const authError = document.getElementById("authError");
+const authStatus = document.getElementById("authStatus");
+const loginRedirectBtn = document.getElementById("loginRedirectBtn");
 
 function showAuthError(msg) {
   if (authError) {
@@ -50,50 +53,110 @@ function clearAuthError() {
   }
 }
 
+function setAuthStatus(msg) {
+  if (authStatus) {
+    authStatus.textContent = msg;
+  }
+}
+
+function formatAuthError(err) {
+  let hint = "";
+  switch (err?.code) {
+    case "auth/unauthorized-domain":
+      hint = ` (กรุณาเพิ่ม "${window.location.hostname}" ใน Firebase Console -> Authentication -> Settings -> Authorized domains)`;
+      break;
+    case "auth/operation-not-allowed":
+      hint = " (กรุณาเปิดใช้งาน Google Sign-in ใน Firebase Console -> Authentication -> Sign-in method)";
+      break;
+    case "auth/popup-blocked":
+      hint = " (เบราว์เซอร์บล็อกหน้าต่าง Popup กรุณาอนุญาต Popup หรือกด 'เข้าสู่ระบบแบบ Redirect' ด้านล่าง)";
+      break;
+    case "auth/popup-closed-by-user":
+      hint = " (หน้าต่าง Popup ถูกปิดก่อนเข้าสู่ระบบเสร็จ — หากไม่ได้กดปิดเอง อาจเกิดจากส่วนขยายบล็อกโฆษณา/Cookie หรือเปิดผ่าน PWA/In-App Browser ให้ลองกด 'เข้าสู่ระบบแบบ Redirect')";
+      break;
+    case "auth/network-request-failed":
+      hint = " (การเชื่อมต่อเครือข่ายไปยัง Google/Firebase ถูกขัดขวางหรือหลุด กรุณาเช็กเน็ตหรือปิด AdBlocker ชั่วคราว)";
+      break;
+    default:
+      break;
+  }
+  const codeText = err?.code ? `[${err.code}] ` : "";
+  return `เข้าสู่ระบบไม่สำเร็จ: ${codeText}${err?.message || err}${hint}`;
+}
+
 // ลงทะเบียน Service Worker สำหรับ PWA
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
+// ตรวจสอบผลลัพธ์กรณีเข้าสู่ระบบแบบ Redirect
+getRedirectResult(auth).catch((err) => {
+  console.error("Redirect login error:", err);
+  showAuthError(formatAuthError(err));
+});
+
 // Auth Actions
 const handleLogin = async () => {
   clearAuthError();
+  setAuthStatus("กำลังเปิดหน้าต่างเลือกบัญชี Google...");
   loginBtn.disabled = true;
   loginBtnCenter.disabled = true;
   const originalText = loginBtnCenter.textContent;
   loginBtnCenter.textContent = "กำลังเข้าสู่ระบบ...";
 
+  const slowTimer = setTimeout(() => {
+    setAuthStatus("หากหน้าต่างค้างหรือโหลดแล้วหยุด ให้ลองปิดตัวบล็อกโฆษณา หรือกด 'เข้าสู่ระบบแบบ Redirect' ด้านล่าง");
+  }, 15000);
+
   try {
     await signInWithPopup(auth, provider);
+    setAuthStatus("เข้าสู่ระบบสำเร็จ กำลังโหลดโน้ต...");
   } catch (err) {
     console.error("Login error:", err);
-    let hint = "";
-    if (err?.code === "auth/unauthorized-domain") {
-      hint = ` (กรุณาเพิ่ม "${window.location.hostname}" ใน Firebase Console -> Authentication -> Settings -> Authorized domains)`;
-    } else if (err?.code === "auth/operation-not-allowed") {
-      hint = " (กรุณาเปิดใช้งาน Google Sign-in ใน Firebase Console -> Authentication -> Sign-in method)";
-    } else if (err?.code === "auth/popup-blocked") {
-      hint = " (เบราว์เซอร์บล็อกหน้าต่าง Popup กรุณาอนุญาต Popup สำหรับเว็บนี้)";
-    }
-    showAuthError(`เข้าสู่ระบบไม่สำเร็จ: ${err?.message || err}${hint}`);
+    setAuthStatus("");
+    showAuthError(formatAuthError(err));
   } finally {
+    clearTimeout(slowTimer);
     loginBtn.disabled = false;
     loginBtnCenter.disabled = false;
     loginBtnCenter.textContent = originalText;
   }
 };
+
+const handleRedirectLogin = async () => {
+  clearAuthError();
+  setAuthStatus("กำลังเปลี่ยนหน้าไปเข้าสู่ระบบ Google...");
+  try {
+    await signInWithRedirect(auth, provider);
+  } catch (err) {
+    console.error("Redirect start error:", err);
+    setAuthStatus("");
+    showAuthError(formatAuthError(err));
+  }
+};
+
 loginBtn.onclick = handleLogin;
 loginBtnCenter.onclick = handleLogin;
+if (loginRedirectBtn) {
+  loginRedirectBtn.onclick = handleRedirectLogin;
+}
 logoutBtn.onclick = () => signOut(auth);
 
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
   if (user) {
+    clearAuthError();
+    setAuthStatus("");
     loginScreen.classList.add("d-none");
     mainApp.classList.remove("d-none");
     loginBtn.classList.add("d-none");
     logoutBtn.classList.remove("d-none");
-    listenToNotes();
+    try {
+      listenToNotes();
+    } catch (err) {
+      console.error("listenToNotes error:", err);
+      saveStatus.textContent = "โหลดโน้ตไม่สำเร็จ";
+    }
   } else {
     loginScreen.classList.remove("d-none");
     mainApp.classList.add("d-none");
