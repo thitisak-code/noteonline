@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebas
 import { getAnalytics, isSupported as isAnalyticsSupported } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, query, where, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { firebaseConfig } from "./config.js";
+import { firebaseConfig } from "./config.js?v=3";
 
 const app = initializeApp(firebaseConfig);
 isAnalyticsSupported().then((supported) => {
@@ -32,14 +32,56 @@ const saveStatus = document.getElementById("saveStatus");
 const sidebarCol = document.getElementById("sidebarCol");
 const editorCol = document.getElementById("editorCol");
 const backBtn = document.getElementById("backBtn");
+const authError = document.getElementById("authError");
+
+function showAuthError(msg) {
+  if (authError) {
+    authError.textContent = msg;
+    authError.classList.remove("d-none");
+  } else {
+    alert(msg);
+  }
+}
+
+function clearAuthError() {
+  if (authError) {
+    authError.textContent = "";
+    authError.classList.add("d-none");
+  }
+}
 
 // ลงทะเบียน Service Worker สำหรับ PWA
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js");
+  navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
 // Auth Actions
-const handleLogin = () => signInWithPopup(auth, provider).catch(err => alert(err.message));
+const handleLogin = async () => {
+  clearAuthError();
+  loginBtn.disabled = true;
+  loginBtnCenter.disabled = true;
+  const originalText = loginBtnCenter.textContent;
+  loginBtnCenter.textContent = "กำลังเข้าสู่ระบบ...";
+
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    console.error("Login error:", err);
+    let hint = "";
+    if (err?.code === "auth/unauthorized-domain") {
+      hint = ` (กรุณาเพิ่ม "${window.location.hostname}" ใน Firebase Console -> Authentication -> Settings -> Authorized domains)`;
+    } else if (err?.code === "auth/operation-not-allowed") {
+      hint = " (กรุณาเปิดใช้งาน Google Sign-in ใน Firebase Console -> Authentication -> Sign-in method)";
+    } else if (err?.code === "auth/popup-blocked") {
+      hint = " (เบราว์เซอร์บล็อกหน้าต่าง Popup กรุณาอนุญาต Popup สำหรับเว็บนี้)";
+    }
+    showAuthError(`เข้าสู่ระบบไม่สำเร็จ: ${err?.message || err}${hint}`);
+  } finally {
+    loginBtn.disabled = false;
+    loginBtnCenter.disabled = false;
+    loginBtnCenter.textContent = originalText;
+  }
+};
 loginBtn.onclick = handleLogin;
 loginBtnCenter.onclick = handleLogin;
 logoutBtn.onclick = () => signOut(auth);
